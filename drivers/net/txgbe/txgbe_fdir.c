@@ -15,23 +15,7 @@
 #include "txgbe_ethdev.h"
 
 #define TXGBE_DEFAULT_FLEXBYTES_OFFSET  12 /*default flexbytes offset in bytes*/
-#define TXGBE_MAX_FLX_SOURCE_OFF        62
 #define TXGBE_FDIRCMD_CMD_INTERVAL_US   10
-
-#define IPV6_ADDR_TO_MASK(ipaddr, ipv6m) do { \
-	uint8_t ipv6_addr[16]; \
-	uint8_t i; \
-	rte_memcpy(ipv6_addr, (ipaddr), sizeof(ipv6_addr));\
-	(ipv6m) = 0; \
-	for (i = 0; i < sizeof(ipv6_addr); i++) { \
-		if (ipv6_addr[i] == UINT8_MAX) \
-			(ipv6m) |= 1 << i; \
-		else if (ipv6_addr[i] != 0) { \
-			PMD_DRV_LOG(ERR, " invalid IPv6 address mask."); \
-			return -EINVAL; \
-		} \
-	} \
-} while (0)
 
 #define IPV6_MASK_TO_ADDR(ipv6m, ipaddr) do { \
 	uint8_t ipv6_addr[16]; \
@@ -230,35 +214,6 @@ txgbe_fdir_set_input_mask(struct rte_eth_dev *dev)
 	return 0;
 }
 
-static int
-txgbe_fdir_store_input_mask(struct rte_eth_dev *dev)
-{
-	struct rte_eth_fdir_masks *input_mask = &TXGBE_DEV_FDIR_CONF(dev)->mask;
-	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
-	enum rte_fdir_mode mode = info->mode;
-	uint16_t dst_ipv6m = 0;
-	uint16_t src_ipv6m = 0;
-
-	if (mode != RTE_FDIR_MODE_SIGNATURE &&
-	    mode != RTE_FDIR_MODE_PERFECT) {
-		PMD_DRV_LOG(ERR, "Not supported fdir mode - %d!", mode);
-		return -ENOTSUP;
-	}
-
-	memset(&info->mask, 0, sizeof(struct txgbe_hw_fdir_mask));
-	info->mask.vlan_tci_mask = input_mask->vlan_tci_mask;
-	info->mask.src_port_mask = input_mask->src_port_mask;
-	info->mask.dst_port_mask = input_mask->dst_port_mask;
-	info->mask.src_ipv4_mask = input_mask->ipv4_mask.src_ip;
-	info->mask.dst_ipv4_mask = input_mask->ipv4_mask.dst_ip;
-	IPV6_ADDR_TO_MASK(input_mask->ipv6_mask.src_ip, src_ipv6m);
-	IPV6_ADDR_TO_MASK(input_mask->ipv6_mask.dst_ip, dst_ipv6m);
-	info->mask.src_ipv6_mask = src_ipv6m;
-	info->mask.dst_ipv6_mask = dst_ipv6m;
-
-	return 0;
-}
-
 uint16_t
 txgbe_fdir_get_flex_base(struct txgbe_fdir_rule *rule)
 {
@@ -299,68 +254,27 @@ txgbe_fdir_set_flexbytes_offset(struct rte_eth_dev *dev,
 }
 
 /*
- * txgbe_check_fdir_flex_conf -check if the flex payload and mask configuration
- * arguments are valid
+ * Program flex registers from saved runtime state when a flex mask was
+ * already accepted. Otherwise keep the default flex from configure.
+ * Do not overwrite the saved mask, offset or base.
  */
 static int
 txgbe_set_fdir_flex_conf(struct rte_eth_dev *dev, uint32_t flex)
 {
-	const struct rte_eth_fdir_flex_conf *conf =
-				&TXGBE_DEV_FDIR_CONF(dev)->flex_conf;
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
 	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
-	const struct rte_eth_flex_payload_cfg *flex_cfg;
-	const struct rte_eth_fdir_flex_mask *flex_mask;
-	uint16_t flexbytes = 0;
 	uint16_t i;
 
-	if (conf == NULL) {
-		PMD_DRV_LOG(ERR, "NULL pointer.");
-		return -EINVAL;
+	if (info->mask_added && info->mask.flex_bytes_mask) {
+		flex = info->flex_base;
+		flex |= TXGBE_FDIRFLEXCFG_OFST(info->flex_bytes_offset / 2);
+	} else {
+		flex |= TXGBE_FDIRFLEXCFG_DIA;
 	}
-
-	flex |= TXGBE_FDIRFLEXCFG_DIA;
-
-	for (i = 0; i < conf->nb_payloads; i++) {
-		flex_cfg = &conf->flex_set[i];
-		if (flex_cfg->type != RTE_ETH_RAW_PAYLOAD) {
-			PMD_DRV_LOG(ERR, "unsupported payload type.");
-			return -EINVAL;
-		}
-		if (((flex_cfg->src_offset[0] & 0x1) == 0) &&
-		    (flex_cfg->src_offset[1] == flex_cfg->src_offset[0] + 1) &&
-		     flex_cfg->src_offset[0] <= TXGBE_MAX_FLX_SOURCE_OFF) {
-			flex &= ~TXGBE_FDIRFLEXCFG_OFST_MASK;
-			flex |=
-			    TXGBE_FDIRFLEXCFG_OFST(flex_cfg->src_offset[0] / 2);
-		} else {
-			PMD_DRV_LOG(ERR, "invalid flexbytes arguments.");
-			return -EINVAL;
-		}
-	}
-
-	for (i = 0; i < conf->nb_flexmasks; i++) {
-		flex_mask = &conf->flex_mask[i];
-		if (flex_mask->flow_type != RTE_ETH_FLOW_UNKNOWN) {
-			PMD_DRV_LOG(ERR, "flexmask should be set globally.");
-			return -EINVAL;
-		}
-		flexbytes = (uint16_t)(((flex_mask->mask[1] << 8) & 0xFF00) |
-					((flex_mask->mask[0]) & 0xFF));
-		if (flexbytes == UINT16_MAX) {
-			flex &= ~TXGBE_FDIRFLEXCFG_DIA;
-		} else if (flexbytes != 0) {
-		     /* TXGBE_FDIRFLEXCFG_DIA is set by default when set mask */
-			PMD_DRV_LOG(ERR, " invalid flexbytes mask arguments.");
-			return -EINVAL;
-		}
-	}
-
-	info->mask.flex_bytes_mask = flexbytes ? UINT16_MAX : 0;
-	info->flex_bytes_offset = (uint8_t)(TXGBD_FDIRFLEXCFG_OFST(flex) * 2);
 
 	for (i = 0; i < 64; i++) {
 		uint32_t flexreg;
+
 		flexreg = rd32(hw, TXGBE_FDIRFLEXCFG(i / 4));
 		flexreg &= ~(TXGBE_FDIRFLEXCFG_ALL(~0UL, i % 4));
 		flexreg |= TXGBE_FDIRFLEXCFG_ALL(flex, i % 4);
@@ -418,12 +332,6 @@ txgbe_fdir_configure(struct rte_eth_dev *dev)
 	 */
 	for (i = 1; i < 8; i++)
 		wr32(hw, TXGBE_PBRXSIZE(i), 0);
-
-	err = txgbe_fdir_store_input_mask(dev);
-	if (err < 0) {
-		PMD_INIT_LOG(ERR, " Error on setting FD mask");
-		goto error;
-	}
 
 	err = txgbe_fdir_set_input_mask(dev);
 	if (err < 0) {
@@ -1123,6 +1031,7 @@ txgbe_fdir_flush(struct rte_eth_dev *dev)
 	info->mask_added = false;
 	info->flex_relative = false;
 	info->flex_bytes_offset = 0;
+	info->flex_base = 0;
 
 	return ret;
 }

@@ -3274,14 +3274,13 @@ next:
 				fdir_info->flex_bytes_offset =
 					fdir_rule.flex_bytes_offset;
 				fdir_info->flex_relative = fdir_rule.flex_relative;
+				fdir_info->flex_base =
+					txgbe_fdir_get_flex_base(&fdir_rule);
 
 				if (fdir_rule.mask.flex_bytes_mask) {
-					uint16_t flex_base;
-
-					flex_base = txgbe_fdir_get_flex_base(&fdir_rule);
 					txgbe_fdir_set_flexbytes_offset(dev,
-									fdir_rule.flex_bytes_offset,
-									flex_base);
+							fdir_rule.flex_bytes_offset,
+							fdir_info->flex_base);
 				}
 
 				fdir_info->mask.pkt_type_mask =
@@ -3534,6 +3533,7 @@ txgbe_flow_destroy(struct rte_eth_dev *dev,
 				fdir_info->mask_added = false;
 				fdir_info->flex_relative = false;
 				fdir_info->flex_bytes_offset = 0;
+				fdir_info->flex_base = 0;
 				if (fdir_info->mode != RTE_FDIR_MODE_NONE &&
 				    txgbe_is_pf(TXGBE_DEV_HW(dev)))
 					txgbe_fdir_disable(TXGBE_DEV_HW(dev));

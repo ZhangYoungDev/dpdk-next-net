@@ -129,6 +129,7 @@ struct txgbe_fdir_state {
 	struct txgbe_hw_fdir_mask mask;
 	uint8_t     flex_bytes_offset;
 	bool        flex_relative;
+	uint16_t    flex_base;
 	uint16_t    collision;
 	uint16_t    free;
 	uint16_t    maxhash;
