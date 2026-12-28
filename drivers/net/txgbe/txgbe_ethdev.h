@@ -119,6 +119,12 @@ struct txgbe_fdir_rule {
 	bool flex_relative;
 };
 
+struct txgbe_fdir_hw_config {
+	enum rte_eth_fdir_pballoc_type pballoc;
+	enum rte_fdir_status_mode status;
+	uint8_t drop_queue;
+};
+
 struct txgbe_hw_fdir_info {
 	struct txgbe_hw_fdir_mask mask;
 	uint8_t     flex_bytes_offset;
@@ -346,6 +352,7 @@ TAILQ_HEAD(txgbe_flow_mem_list, txgbe_flow_mem);
 struct txgbe_adapter {
 	struct txgbe_hw             hw;
 	struct txgbe_hw_stats       stats;
+	struct txgbe_fdir_hw_config fdir_hw_config;
 	struct rte_eth_fdir_conf    fdir_conf;
 	struct txgbe_hw_fdir_info   fdir;
 	struct txgbe_interrupt      intr;
@@ -379,6 +386,9 @@ struct txgbe_adapter {
 
 #define TXGBE_DEV_ADAPTER(dev) \
 	((struct txgbe_adapter *)(dev)->data->dev_private)
+
+#define TXGBE_DEV_FDIR_HW_CONFIG(dev) \
+	(&TXGBE_DEV_ADAPTER(dev)->fdir_hw_config)
 
 #define TXGBE_DEV_FDIR_CONF(dev)	(&TXGBE_DEV_ADAPTER(dev)->fdir_conf)
 

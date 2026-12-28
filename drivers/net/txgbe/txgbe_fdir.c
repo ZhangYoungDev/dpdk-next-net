@@ -103,12 +103,13 @@ txgbe_fdir_enable(struct txgbe_hw *hw, uint32_t fdirctrl)
  */
 static inline int
 configure_fdir_flags(const struct rte_eth_fdir_conf *conf,
+		     const struct txgbe_fdir_hw_config *hw_config,
 		     uint32_t *fdirctrl, uint32_t *flex)
 {
 	*fdirctrl = 0;
 	*flex = 0;
 
-	switch (conf->pballoc) {
+	switch (hw_config->pballoc) {
 	case RTE_ETH_FDIR_PBALLOC_64K:
 		/* 8k - 1 signature filters */
 		*fdirctrl |= TXGBE_FDIRCTL_BUF_64K;
@@ -128,7 +129,7 @@ configure_fdir_flags(const struct rte_eth_fdir_conf *conf,
 	};
 
 	/* status flags: write hash & swindex in the rx descriptor */
-	switch (conf->status) {
+	switch (hw_config->status) {
 	case RTE_FDIR_NO_REPORT_STATUS:
 		/* do nothing, default mode */
 		break;
@@ -154,7 +155,7 @@ configure_fdir_flags(const struct rte_eth_fdir_conf *conf,
 		break;
 	case RTE_FDIR_MODE_PERFECT:
 		*fdirctrl |= TXGBE_FDIRCTL_PERFECT;
-		*fdirctrl |= TXGBE_FDIRCTL_DROPQP(conf->drop_queue);
+		*fdirctrl |= TXGBE_FDIRCTL_DROPQP(hw_config->drop_queue);
 		break;
 	default:
 		/* bad value */
@@ -396,7 +397,9 @@ txgbe_fdir_configure(struct rte_eth_dev *dev)
 	    mode != RTE_FDIR_MODE_PERFECT)
 		return -ENOSYS;
 
-	err = configure_fdir_flags(TXGBE_DEV_FDIR_CONF(dev), &fdirctrl, &flex);
+	err = configure_fdir_flags(TXGBE_DEV_FDIR_CONF(dev),
+				   TXGBE_DEV_FDIR_HW_CONFIG(dev),
+				   &fdirctrl, &flex);
 	if (err)
 		return err;
 
@@ -859,11 +862,11 @@ txgbe_fdir_filter_program(struct rte_eth_dev *dev,
 
 	if (is_perfect) {
 		fdirhash = atr_compute_perfect_hash(&rule->input,
-				TXGBE_DEV_FDIR_CONF(dev)->pballoc);
+				TXGBE_DEV_FDIR_HW_CONFIG(dev)->pballoc);
 		fdirhash |= TXGBE_FDIRPIHASH_IDX(rule->soft_id);
 	} else {
 		fdirhash = atr_compute_signature_hash(&rule->input,
-				TXGBE_DEV_FDIR_CONF(dev)->pballoc);
+				TXGBE_DEV_FDIR_HW_CONFIG(dev)->pballoc);
 	}
 
 	if (del) {
@@ -898,7 +901,7 @@ txgbe_fdir_filter_program(struct rte_eth_dev *dev,
 				    " signature mode.");
 			return -EINVAL;
 		}
-		queue = TXGBE_DEV_FDIR_CONF(dev)->drop_queue;
+		queue = TXGBE_DEV_FDIR_HW_CONFIG(dev)->drop_queue;
 	} else if (rule->queue < TXGBE_MAX_RX_QUEUE_NUM) {
 		queue = rule->queue;
 	} else {
@@ -1053,7 +1056,7 @@ txgbevf_fdir_filter_program(struct rte_eth_dev *dev,
 		return -ENOTSUP;
 
 	fdirhash = atr_compute_perfect_hash(input,
-			TXGBE_DEV_FDIR_CONF(dev)->pballoc);
+			TXGBE_DEV_FDIR_HW_CONFIG(dev)->pballoc);
 
 	ret = rte_hash_lookup(info->hash_handle, (const void *)input);
 	if (ret < 0) {
@@ -1164,6 +1167,8 @@ int
 txgbe_clear_all_fdir_filter(struct rte_eth_dev *dev)
 {
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
+	struct txgbe_fdir_hw_config *fdir_hw_config =
+		TXGBE_DEV_FDIR_HW_CONFIG(dev);
 	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
 	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(dev);
 	struct txgbe_fdir_filter *fdir_filter;
@@ -1177,7 +1182,7 @@ txgbe_clear_all_fdir_filter(struct rte_eth_dev *dev)
 	rte_hash_reset(fdir_info->hash_handle);
 	memset(fdir_info->hash_map, 0,
 	       sizeof(struct txgbe_fdir_filter *) *
-	       ((1024 << (fdir_conf->pballoc + 1)) - 2));
+	       ((1024 << (fdir_hw_config->pballoc + 1)) - 2));
 	fdir_conf->mode = RTE_FDIR_MODE_NONE;
 	filter_flag = TAILQ_FIRST(&fdir_info->fdir_list);
 	while ((fdir_filter = TAILQ_FIRST(&fdir_info->fdir_list))) {

@@ -471,7 +471,8 @@ txgbe_handle_devarg(__rte_unused const char *key, const char *value,
 static void
 txgbe_parse_devargs(struct rte_eth_dev *dev)
 {
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
+	struct txgbe_fdir_hw_config *fdir_hw_config =
+		TXGBE_DEV_FDIR_HW_CONFIG(dev);
 	struct rte_pci_device *pci_dev = RTE_CLASS_TO_BUS_DEVICE(dev, *pci_dev);
 	struct rte_devargs *devargs = pci_dev->device.devargs;
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
@@ -624,8 +625,8 @@ null:
 		hw->phy.ffe_post = S40G_TX_FFE_4LANE(ffe_post);
 	}
 
-	fdir_conf->pballoc = pballoc;
-	fdir_conf->drop_queue = drop_queue;
+	fdir_hw_config->pballoc = pballoc;
+	fdir_hw_config->drop_queue = drop_queue;
 }
 
 static void
@@ -982,10 +983,11 @@ static int txgbe_l2_tn_filter_uninit(struct rte_eth_dev *eth_dev)
 
 int txgbe_fdir_filter_init(struct rte_eth_dev *eth_dev)
 {
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(eth_dev);
+	struct txgbe_fdir_hw_config *fdir_hw_config =
+		TXGBE_DEV_FDIR_HW_CONFIG(eth_dev);
 	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(eth_dev);
 	char fdir_hash_name[RTE_HASH_NAMESIZE];
-	u16 max_fdir_num = (1024 << (fdir_conf->pballoc + 1)) - 2;
+	u16 max_fdir_num = (1024 << (fdir_hw_config->pballoc + 1)) - 2;
 	struct rte_hash_parameters fdir_hash_params = {
 		.name = fdir_hash_name,
 		.entries = max_fdir_num,
