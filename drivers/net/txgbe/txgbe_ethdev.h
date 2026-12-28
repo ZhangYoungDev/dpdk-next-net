@@ -125,7 +125,7 @@ struct txgbe_fdir_hw_config {
 	uint8_t drop_queue;
 };
 
-struct txgbe_hw_fdir_info {
+struct txgbe_fdir_state {
 	struct txgbe_hw_fdir_mask mask;
 	uint8_t     flex_bytes_offset;
 	bool        flex_relative;
@@ -142,6 +142,7 @@ struct txgbe_hw_fdir_info {
 	struct txgbe_fdir_filter **hash_map;
 	struct rte_hash *hash_handle; /* cuckoo hash handler */
 	bool mask_added; /* If already got mask from consistent filter */
+	enum rte_fdir_mode mode;
 };
 
 struct txgbe_rte_flow_rss_conf {
@@ -354,7 +355,7 @@ struct txgbe_adapter {
 	struct txgbe_hw_stats       stats;
 	struct txgbe_fdir_hw_config fdir_hw_config;
 	struct rte_eth_fdir_conf    fdir_conf;
-	struct txgbe_hw_fdir_info   fdir;
+	struct txgbe_fdir_state     fdir_state;
 	struct txgbe_interrupt      intr;
 	struct txgbe_vfta           shadow_vfta;
 	struct txgbe_hwstrip        hwstrip;
@@ -401,8 +402,8 @@ struct txgbe_adapter {
 #define TXGBE_DEV_INTR(dev) \
 	(&((struct txgbe_adapter *)(dev)->data->dev_private)->intr)
 
-#define TXGBE_DEV_FDIR(dev) \
-	(&((struct txgbe_adapter *)(dev)->data->dev_private)->fdir)
+#define TXGBE_DEV_FDIR_STATE(dev) \
+	(&((struct txgbe_adapter *)(dev)->data->dev_private)->fdir_state)
 
 #define TXGBE_DEV_VFTA(dev) \
 	(&((struct txgbe_adapter *)(dev)->data->dev_private)->shadow_vfta)

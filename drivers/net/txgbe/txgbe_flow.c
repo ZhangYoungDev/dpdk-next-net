@@ -2906,7 +2906,7 @@ txgbe_parse_fdir_filter(struct rte_eth_dev *dev,
 			struct rte_flow_error *error)
 {
 	int ret;
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(dev);
 
 	ret = txgbe_parse_fdir_filter_normal(dev, attr, pattern,
 					actions, rule, error);
@@ -2926,8 +2926,8 @@ step_next:
 	    rule->mode != RTE_FDIR_MODE_PERFECT)
 		return -ENOTSUP;
 
-	if (fdir_conf->mode != RTE_FDIR_MODE_NONE &&
-	    fdir_conf->mode != rule->mode)
+	if (fdir_info->mode != RTE_FDIR_MODE_NONE &&
+	    fdir_info->mode != rule->mode)
 		return -ENOTSUP;
 
 	if (rule->queue >= dev->data->nb_rx_queues)
@@ -3110,8 +3110,7 @@ txgbe_flow_create(struct rte_eth_dev *dev,
 	struct rte_eth_syn_filter syn_filter;
 	struct txgbe_fdir_rule fdir_rule;
 	struct txgbe_l2_tunnel_conf l2_tn_filter;
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(dev);
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(dev);
 	struct txgbe_rte_flow_rss_conf rss_conf;
 	struct rte_flow *flow = NULL;
 	struct rte_eth_ntuple_filter *ntuple_filter_ptr;
@@ -3257,11 +3256,11 @@ next:
 			goto out;
 		}
 
-		if (fdir_conf->mode == RTE_FDIR_MODE_NONE) {
-			fdir_conf->mode = fdir_rule.mode;
+		if (fdir_info->mode == RTE_FDIR_MODE_NONE) {
+			fdir_info->mode = fdir_rule.mode;
 			ret = txgbe_fdir_configure(dev);
 			if (ret) {
-				fdir_conf->mode = RTE_FDIR_MODE_NONE;
+				fdir_info->mode = RTE_FDIR_MODE_NONE;
 				goto fdir_out;
 			}
 			fdir_configured = true;
@@ -3381,7 +3380,7 @@ fdir_out:
 		fdir_info->mask_added = FALSE;
 	if (fdir_configured) {
 		txgbe_fdir_disable(TXGBE_DEV_HW(dev));
-		fdir_conf->mode = RTE_FDIR_MODE_NONE;
+		fdir_info->mode = RTE_FDIR_MODE_NONE;
 	}
 out:
 	TAILQ_REMOVE(&adapter->flow_list, txgbe_flow_mem_ptr, entries);
@@ -3471,8 +3470,7 @@ txgbe_flow_destroy(struct rte_eth_dev *dev,
 	struct txgbe_fdir_rule *fdir_rule_ptr;
 	struct txgbe_flow_mem *txgbe_flow_mem_ptr;
 	struct txgbe_adapter *adapter = TXGBE_DEV_ADAPTER(dev);
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(dev);
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(dev);
 	struct txgbe_rte_flow_rss_conf *rss_filter_ptr;
 
 	/*
@@ -3536,10 +3534,10 @@ txgbe_flow_destroy(struct rte_eth_dev *dev,
 				fdir_info->mask_added = false;
 				fdir_info->flex_relative = false;
 				fdir_info->flex_bytes_offset = 0;
-				if (fdir_conf->mode != RTE_FDIR_MODE_NONE &&
+				if (fdir_info->mode != RTE_FDIR_MODE_NONE &&
 				    txgbe_is_pf(TXGBE_DEV_HW(dev)))
 					txgbe_fdir_disable(TXGBE_DEV_HW(dev));
-				fdir_conf->mode = RTE_FDIR_MODE_NONE;
+				fdir_info->mode = RTE_FDIR_MODE_NONE;
 			}
 		}
 		break;

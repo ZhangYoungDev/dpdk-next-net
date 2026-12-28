@@ -102,8 +102,8 @@ txgbe_fdir_enable(struct txgbe_hw *hw, uint32_t fdirctrl)
  * flexbytes matching field, and drop queue (only for perfect matching mode).
  */
 static inline int
-configure_fdir_flags(const struct rte_eth_fdir_conf *conf,
-		     const struct txgbe_fdir_hw_config *hw_config,
+configure_fdir_flags(const struct txgbe_fdir_hw_config *hw_config,
+		     enum rte_fdir_mode mode,
 		     uint32_t *fdirctrl, uint32_t *flex)
 {
 	*fdirctrl = 0;
@@ -150,7 +150,7 @@ configure_fdir_flags(const struct rte_eth_fdir_conf *conf,
 	*flex |= TXGBE_FDIRFLEXCFG_BASE_MAC;
 	*flex |= TXGBE_FDIRFLEXCFG_OFST(TXGBE_DEFAULT_FLEXBYTES_OFFSET / 2);
 
-	switch (conf->mode) {
+	switch (mode) {
 	case RTE_FDIR_MODE_SIGNATURE:
 		break;
 	case RTE_FDIR_MODE_PERFECT:
@@ -179,8 +179,8 @@ int
 txgbe_fdir_set_input_mask(struct rte_eth_dev *dev)
 {
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
-	enum rte_fdir_mode mode = TXGBE_DEV_FDIR_CONF(dev)->mode;
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
+	enum rte_fdir_mode mode = info->mode;
 	/*
 	 * mask VM pool and DIPv6 since there are currently not supported
 	 * mask FLEX byte, it will be set in flex_conf
@@ -234,8 +234,8 @@ static int
 txgbe_fdir_store_input_mask(struct rte_eth_dev *dev)
 {
 	struct rte_eth_fdir_masks *input_mask = &TXGBE_DEV_FDIR_CONF(dev)->mask;
-	enum rte_fdir_mode mode = TXGBE_DEV_FDIR_CONF(dev)->mode;
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
+	enum rte_fdir_mode mode = info->mode;
 	uint16_t dst_ipv6m = 0;
 	uint16_t src_ipv6m = 0;
 
@@ -308,7 +308,7 @@ txgbe_set_fdir_flex_conf(struct rte_eth_dev *dev, uint32_t flex)
 	const struct rte_eth_fdir_flex_conf *conf =
 				&TXGBE_DEV_FDIR_CONF(dev)->flex_conf;
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
 	const struct rte_eth_flex_payload_cfg *flex_cfg;
 	const struct rte_eth_fdir_flex_mask *flex_mask;
 	uint16_t flexbytes = 0;
@@ -388,7 +388,7 @@ txgbe_fdir_configure(struct rte_eth_dev *dev)
 	int err;
 	uint32_t fdirctrl, flex, pbsize;
 	int i;
-	enum rte_fdir_mode mode = TXGBE_DEV_FDIR_CONF(dev)->mode;
+	enum rte_fdir_mode mode = TXGBE_DEV_FDIR_STATE(dev)->mode;
 
 	PMD_INIT_FUNC_TRACE();
 
@@ -397,8 +397,7 @@ txgbe_fdir_configure(struct rte_eth_dev *dev)
 	    mode != RTE_FDIR_MODE_PERFECT)
 		return -ENOSYS;
 
-	err = configure_fdir_flags(TXGBE_DEV_FDIR_CONF(dev),
-				   TXGBE_DEV_FDIR_HW_CONFIG(dev),
+	err = configure_fdir_flags(TXGBE_DEV_FDIR_HW_CONFIG(dev), mode,
 				   &fdirctrl, &flex);
 	if (err)
 		return err;
@@ -763,7 +762,7 @@ fdir_erase_filter_raptor(struct txgbe_hw *hw, uint32_t fdirhash)
 }
 
 static inline struct txgbe_fdir_filter *
-txgbe_fdir_filter_lookup(struct txgbe_hw_fdir_info *fdir_info,
+txgbe_fdir_filter_lookup(struct txgbe_fdir_state *fdir_info,
 			 struct txgbe_atr_input *input)
 {
 	int ret;
@@ -776,7 +775,7 @@ txgbe_fdir_filter_lookup(struct txgbe_hw_fdir_info *fdir_info,
 }
 
 static inline int
-txgbe_insert_fdir_filter(struct txgbe_hw_fdir_info *fdir_info,
+txgbe_insert_fdir_filter(struct txgbe_fdir_state *fdir_info,
 			 struct txgbe_fdir_filter *fdir_filter)
 {
 	int ret;
@@ -797,7 +796,7 @@ txgbe_insert_fdir_filter(struct txgbe_hw_fdir_info *fdir_info,
 }
 
 static inline int
-txgbe_remove_fdir_filter(struct txgbe_hw_fdir_info *fdir_info,
+txgbe_remove_fdir_filter(struct txgbe_fdir_state *fdir_info,
 			 struct txgbe_atr_input *input)
 {
 	int ret;
@@ -847,8 +846,8 @@ txgbe_fdir_filter_program(struct rte_eth_dev *dev,
 	uint8_t queue;
 	bool is_perfect = FALSE;
 	int err;
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
-	enum rte_fdir_mode fdir_mode = TXGBE_DEV_FDIR_CONF(dev)->mode;
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
+	enum rte_fdir_mode fdir_mode = info->mode;
 	struct txgbe_fdir_filter *node;
 
 	if (fdir_mode == RTE_FDIR_MODE_NONE ||
@@ -974,7 +973,7 @@ txgbevf_del_fdir_filter(struct rte_eth_dev *dev,
 			int id)
 {
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
 	uint32_t msg[2] = {0, 0};
 	int ret = 0;
 
@@ -1042,7 +1041,7 @@ txgbevf_fdir_filter_program(struct rte_eth_dev *dev,
 			    struct txgbe_fdir_rule *rule,
 			    bool del)
 {
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
 	struct txgbe_atr_input *input = &rule->input;
 	struct txgbe_fdir_filter *node;
 	uint32_t fdirhash;
@@ -1101,7 +1100,7 @@ static int
 txgbe_fdir_flush(struct rte_eth_dev *dev)
 {
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
-	struct txgbe_hw_fdir_info *info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *info = TXGBE_DEV_FDIR_STATE(dev);
 	int ret;
 
 	if (!txgbe_is_pf(hw)) {
@@ -1133,10 +1132,10 @@ void
 txgbe_fdir_filter_restore(struct rte_eth_dev *dev)
 {
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(dev);
 	struct txgbe_fdir_filter *node;
 	bool is_perfect = FALSE;
-	enum rte_fdir_mode fdir_mode = TXGBE_DEV_FDIR_CONF(dev)->mode;
+	enum rte_fdir_mode fdir_mode = fdir_info->mode;
 
 	if (fdir_mode >= RTE_FDIR_MODE_PERFECT &&
 	    fdir_mode <= RTE_FDIR_MODE_PERFECT_TUNNEL)
@@ -1169,21 +1168,20 @@ txgbe_clear_all_fdir_filter(struct rte_eth_dev *dev)
 	struct txgbe_hw *hw = TXGBE_DEV_HW(dev);
 	struct txgbe_fdir_hw_config *fdir_hw_config =
 		TXGBE_DEV_FDIR_HW_CONFIG(dev);
-	struct rte_eth_fdir_conf *fdir_conf = TXGBE_DEV_FDIR_CONF(dev);
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(dev);
 	struct txgbe_fdir_filter *fdir_filter;
 	struct txgbe_fdir_filter *filter_flag;
 	bool fdir_enabled;
 	int ret = 0;
 
-	fdir_enabled = fdir_conf->mode != RTE_FDIR_MODE_NONE;
+	fdir_enabled = fdir_info->mode != RTE_FDIR_MODE_NONE;
 
 	/* flush flow director */
 	rte_hash_reset(fdir_info->hash_handle);
 	memset(fdir_info->hash_map, 0,
 	       sizeof(struct txgbe_fdir_filter *) *
 	       ((1024 << (fdir_hw_config->pballoc + 1)) - 2));
-	fdir_conf->mode = RTE_FDIR_MODE_NONE;
+	fdir_info->mode = RTE_FDIR_MODE_NONE;
 	filter_flag = TAILQ_FIRST(&fdir_info->fdir_list);
 	while ((fdir_filter = TAILQ_FIRST(&fdir_info->fdir_list))) {
 		TAILQ_REMOVE(&fdir_info->fdir_list,

@@ -947,7 +947,7 @@ int txgbe_ntuple_filter_uninit(struct rte_eth_dev *eth_dev)
 
 int txgbe_fdir_filter_uninit(struct rte_eth_dev *eth_dev)
 {
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(eth_dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(eth_dev);
 	struct txgbe_fdir_filter *fdir_filter;
 
 	rte_free(fdir_info->hash_map);
@@ -985,7 +985,7 @@ int txgbe_fdir_filter_init(struct rte_eth_dev *eth_dev)
 {
 	struct txgbe_fdir_hw_config *fdir_hw_config =
 		TXGBE_DEV_FDIR_HW_CONFIG(eth_dev);
-	struct txgbe_hw_fdir_info *fdir_info = TXGBE_DEV_FDIR(eth_dev);
+	struct txgbe_fdir_state *fdir_info = TXGBE_DEV_FDIR_STATE(eth_dev);
 	char fdir_hash_name[RTE_HASH_NAMESIZE];
 	u16 max_fdir_num = (1024 << (fdir_hw_config->pballoc + 1)) - 2;
 	struct rte_hash_parameters fdir_hash_params = {
@@ -1885,7 +1885,7 @@ txgbe_dev_start(struct rte_eth_dev *dev)
 	txgbe_configure_port(dev);
 	txgbe_configure_dcb(dev);
 
-	if (TXGBE_DEV_FDIR_CONF(dev)->mode != RTE_FDIR_MODE_NONE) {
+	if (TXGBE_DEV_FDIR_STATE(dev)->mode != RTE_FDIR_MODE_NONE) {
 		err = txgbe_fdir_configure(dev);
 		if (err)
 			goto error;
