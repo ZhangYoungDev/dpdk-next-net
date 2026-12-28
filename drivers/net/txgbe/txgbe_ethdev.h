@@ -355,7 +355,6 @@ struct txgbe_adapter {
 	struct txgbe_hw             hw;
 	struct txgbe_hw_stats       stats;
 	struct txgbe_fdir_hw_config fdir_hw_config;
-	struct rte_eth_fdir_conf    fdir_conf;
 	struct txgbe_fdir_state     fdir_state;
 	struct txgbe_interrupt      intr;
 	struct txgbe_vfta           shadow_vfta;
@@ -391,8 +390,6 @@ struct txgbe_adapter {
 
 #define TXGBE_DEV_FDIR_HW_CONFIG(dev) \
 	(&TXGBE_DEV_ADAPTER(dev)->fdir_hw_config)
-
-#define TXGBE_DEV_FDIR_CONF(dev)	(&TXGBE_DEV_ADAPTER(dev)->fdir_conf)
 
 #define TXGBE_DEV_HW(dev) \
 	(&((struct txgbe_adapter *)(dev)->data->dev_private)->hw)

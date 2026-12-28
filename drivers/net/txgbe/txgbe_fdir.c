@@ -108,7 +108,7 @@ configure_fdir_flags(const struct txgbe_fdir_hw_config *hw_config,
 		break;
 	default:
 		/* bad value */
-		PMD_INIT_LOG(ERR, "Invalid fdir_conf->pballoc value");
+		PMD_INIT_LOG(ERR, "Invalid fdir_hw_config->pballoc value");
 		return -EINVAL;
 	};
 
@@ -127,7 +127,7 @@ configure_fdir_flags(const struct txgbe_fdir_hw_config *hw_config,
 		break;
 	default:
 		/* bad value */
-		PMD_INIT_LOG(ERR, "Invalid fdir_conf->status value");
+		PMD_INIT_LOG(ERR, "Invalid fdir_hw_config->status value");
 		return -EINVAL;
 	};
 
@@ -143,7 +143,7 @@ configure_fdir_flags(const struct txgbe_fdir_hw_config *hw_config,
 		break;
 	default:
 		/* bad value */
-		PMD_INIT_LOG(ERR, "Invalid fdir_conf->mode value");
+		PMD_INIT_LOG(ERR, "Invalid fdir mode value");
 		return -EINVAL;
 	}
 
